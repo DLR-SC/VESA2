@@ -18,9 +18,7 @@ const SyncControl: React.FC<SyncControlProps> = ({ config, status }) => {
 	const [resumeSync, { isLoading: isResuming, error: resumeError }] = useResumeSyncMutation();
 
 	const isRunning = status?.status === 'running';
-	// The backend keeps `stopping` set until the job has actually wound down.
 	const isStoppingNow = isStopping || !!status?.stopping;
-	// A stopped or failed job can be resumed from where it ended, or started over.
 	const isResumable = (status?.status === 'stopped' || status?.status === 'failed') && !!status?.job_id;
 	const isFailed = status?.status === 'failed';
 	const totalRecords = status?.total || config.limit || 1;

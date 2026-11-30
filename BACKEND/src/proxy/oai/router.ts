@@ -4,16 +4,10 @@ import { fetchOaiPage, buildOaiUrl, listFormats, getBackoff, OaiPage } from "./t
 import { extract } from "./extract";
 import { oaiDebug } from "./debugLog";
 
-// Universal OAI-PMH proxy. One endpoint for any OAI-PMH source. No per-schema mappers:
-// negotiation fetches the richest schema offered, the heuristic extractor maps it.
-// Stateless — X-Next-Token is wrapped "<prefix>|<oaiToken>" so the schema survives
-// pagination while the orchestrator just echoes the token back.
+// One proxy for any OAI-PMH source. X-Next-Token is "<prefix>|<oaiToken>" so the schema survives paging
 export const oaiProxyRouter = express.Router();
 
-// Prefer rich structured schemas over the Dublin Core floor. An unknown non-dc schema
-// still ranks above oai_dc because the extractor handles whatever XML it returns.
-// Name-based ranking — if a source's best schema is bespoke and unguessable, pin it via
-// the explicit `prefix` override (e.g. a preset chip).
+// Rich schemas first, unknown ones next, Dublin Core last
 export function formatRank(prefix: string): 0 | 1 | 3 {
   const l = prefix.toLowerCase();
   if (l === "oai_dc" || l === "dc") return 0;
@@ -24,9 +18,7 @@ export function rankFormats(formats: string[]): string[] {
   return [...new Set(formats)].sort((a, b) => formatRank(b) - formatRank(a));
 }
 
-// Probe in richness order, falling through when a listed format is unusable — either
-// not served (cannotDisseminateFormat) or served empty (noRecordsMatch). fetchPage/
-// getFormats are injectable so the logic is testable without network.
+// Tries schemas best first and skips ones the source lists but can't serve or serves empty
 export async function negotiate(
   source: string,
   set: string | undefined,
@@ -40,9 +32,9 @@ export async function negotiate(
   } else {
     const formats = await getFormats(source).catch(() => [] as string[]);
     candidates = rankFormats(formats);
-    if (candidates.length === 0) candidates = ["oai_datacite"]; // discovery failed → probe a common rich one
+    if (candidates.length === 0) candidates = ["oai_datacite"]; // listing failed, try a common rich one
   }
-  if (!candidates.includes("oai_dc")) candidates.push("oai_dc"); // guaranteed floor, always last
+  if (!candidates.includes("oai_dc")) candidates.push("oai_dc");
 
   let lastErr: any;
   for (const prefix of candidates) {
@@ -53,26 +45,22 @@ export async function negotiate(
       return { prefix, page };
     } catch (e: any) {
       lastErr = e;
-      // A schema the source lists but won't actually serve (cannotDisseminateFormat) or
-      // serves empty (noRecordsMatch — e.g. Ariadne advertises oai_ead but its ListRecords
-      // is empty) is unusable → try the next candidate, down to the oai_dc floor.
+      // e.g. Ariadne lists oai_ead but returns nothing for it
       if (e?.oaiCode === "cannotDisseminateFormat" || e?.oaiCode === "noRecordsMatch") {
         oaiDebug("negotiate", `${prefix} unusable (${e.oaiCode}) → next`);
         continue;
       }
-      throw e; // network / other OAI error — bail
+      throw e;
     }
   }
   throw lastErr ?? new Error("No usable metadataPrefix could be negotiated.");
 }
 
-// Polled by the UI while a request is in flight, so a retry/backoff sleep shows as
-// "retrying…" rather than an indefinite hang.
 oaiProxyRouter.get("/backoff", (_req: Request, res: Response): void => {
   res.json({ backoff: getBackoff() });
 });
 
-// --- Staging inspection (Phase 1): sample a source read-only, no graph writes. ---
+// Staging: samples a source without writing anything
 
 export interface IInspectResult {
   source: string;
@@ -121,8 +109,7 @@ oaiProxyRouter.get("/inspect", async (req: Request, res: Response): Promise<void
     let prefix: string;
     let page: OaiPage;
     if (explicit) {
-      // Override: fetch exactly this schema; if it isn't served, say so rather than silently
-      // falling back to oai_dc (the way negotiate would).
+      // A picked schema the source can't serve is reported, not swapped for oai_dc
       prefix = explicit;
       try {
         page = await fetchOaiPage(buildOaiUrl(source, explicit, set, undefined));
@@ -134,7 +121,6 @@ oaiProxyRouter.get("/inspect", async (req: Request, res: Response): Promise<void
         throw e;
       }
     } else {
-      // Reuse the formats we just fetched so ListMetadataFormats isn't called twice.
       ({ prefix, page } = await negotiate(source, set, undefined, fetchOaiPage, async () => formats));
     }
 

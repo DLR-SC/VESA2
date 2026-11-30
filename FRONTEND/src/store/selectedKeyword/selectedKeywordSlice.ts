@@ -18,8 +18,7 @@ const SelectedKeywordSlice = createSlice({
     update(state, action: PayloadAction<IKeywordData | null>) {
       state.selectedKeyword = action.payload;
     },
-    // Silent state update — does NOT trigger the keyword listener.
-    // Used by the undo listener to restore the previous keyword without re-filtering.
+    // Silent update for undo, does not run the keyword listener
     set(state, action: PayloadAction<IKeywordData | null>) {
       state.selectedKeyword = action.payload;
     },

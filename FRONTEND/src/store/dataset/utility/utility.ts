@@ -9,9 +9,7 @@ import {
   ITimeData,
 } from "types/appData";
 
-// Hides records belonging to disconnected source prefixes across every chart.
-// Records carry the prefix directly; keyword/author data only carry dataset ids,
-// so we derive the hidden-id set from the records and prune by membership.
+// Hides hidden sources in every chart. Keywords and authors only carry dataset ids, so the ids come from the records
 export const applySourceFilter = (
   data: { datasets?: IDataset[]; keywords?: IKeywordData[]; authors?: AuthorData[] },
   disconnected: string[]
@@ -123,9 +121,7 @@ export function computeTimeData(dataset: IDataset[]): ITimeData[] {
 }
 
 export const processAuthorData = (data: AuthorData[]): ChordData[] => {
-  // Limit to the top-N most prolific authors before the O(n²) pairing step.
-  // The chord slice is already capped at 100 entries; generating all possible pairs
-  // from the full author set is wasted work.
+  // only the top authors, the pairing below is O(n²) and the chord shows 100 at most
   const TOP_AUTHORS = 60;
   const topAuthorSet = new Set(
     [...data]
@@ -183,7 +179,7 @@ export const processAuthorData = (data: AuthorData[]): ChordData[] => {
     });
   }
 
-  // Authors with no co-authorship pairs get a self-link so their node is visible.
+  // authors with no co-author get a self link so they still show
   for (const { author, datasets } of data) {
     if (topAuthorSet.has(author) && !pairedAuthors.has(author)) {
       formattedData.push({ from: author, to: author, value: datasets.length });

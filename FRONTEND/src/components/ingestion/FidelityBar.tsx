@@ -2,8 +2,7 @@ import React from 'react';
 import { Box, Chip, Stack, Typography } from '@mui/material';
 import { IInspectResult } from '../../types/appData';
 
-// What the source actually populates, across the sampled records — so the user sees a
-// source's shortcomings (e.g. "no geo") before committing to a harvest.
+// What the sampled records actually contain (geo, time, ...) before you import
 const pctColor = (p: number): 'success' | 'warning' | 'default' => (p >= 70 ? 'success' : p > 0 ? 'warning' : 'default');
 
 interface Props {

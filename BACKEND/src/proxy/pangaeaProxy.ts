@@ -1,7 +1,6 @@
 import express, { Request, Response } from 'express';
-import axios from 'axios';
-import * as fs from 'fs';
 import { XMLParser } from 'fast-xml-parser';
+import { fetchWithBackoff } from './oai/transport';
 import { IDataAdapter, IDataset, IAuthor, IKeyword } from '../ingestion/contracts/IDataAdapter';
 
 export const pangaeaProxyRouter = express.Router();
@@ -68,12 +67,12 @@ const MapKeywords = (metadata: any): IKeyword[] => {
     }));
 };
 
-// --- Mock Fixture ---
+// Fixture for ?mock=true
 const MOCK_FIXTURE: IDataAdapter = {
   dataset: {
     id: "mock_999999",
     title: "Static Mock Dataset for Handshake Verification",
-    abstract: "This is a deterministic mock used strictly for testing the HandshakeValidator.",
+    abstract: "Fixed mock record for testing the ingestion handshake.",
     uri: "https://doi.org/10.1594/PANGAEA.mock-999999",
     publicationDate: null,
     spatial: { west: null, east: null, south: null, north: null },
@@ -102,7 +101,7 @@ pangaeaProxyRouter.get('/records', async (req: Request, res: Response): Promise<
       ? `${OAI_BASE}?verb=ListRecords&resumptionToken=${encodeURIComponent(token)}`
       : `${OAI_BASE}?verb=ListRecords&metadataPrefix=pan_md&set=citable`;
 
-    const { data } = await axios.get(url);
+    const data = await fetchWithBackoff(url);
     const jsonObj = parser.parse(data);
     const listRecords = jsonObj["OAI-PMH"]?.ListRecords;
 

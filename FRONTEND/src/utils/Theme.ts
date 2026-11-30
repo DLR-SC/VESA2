@@ -78,11 +78,6 @@ export default createTheme({
       // monospace Inter font does not exist
     },
     overline: undefined,
-    //   listElement: {
-    //     fontSize: '11pt',
-    //     fontWeight: 500,
-    //     fontFeatureSettings: `'tnum' on`,
-    //   },
   },
   spacing: [0, 4, 8, 12, 26],
   components: {
@@ -104,32 +99,12 @@ export default createTheme({
     MuiDataGrid: {
       styleOverrides: {
         root: {
-          // backgroundColor: "#D2D1DB",
-          border: "1px solid #D2D1DB", // Set the border color for the entire grid
-        },
-        columnHeader: {
-          // backgroundColor: "#A9A8B3", // Set the background color for column headers
-          // borderBottom: "1px solid #D2D1DB", // Set the border color for the bottom of column headers
+          border: "1px solid #D2D1DB",
         },
         cell: {
-          borderBottom: "1px solid #D2D1DB", // Set the border color for the bottom of cells
+          borderBottom: "1px solid #D2D1DB",
         },
       },
     },
   },
-  // custom: {
-  //   //scenario colors with graduations
-  //   scenarios: [
-  //     // Main   | Grad-1   | Grad-2   | Grad-3   | Grad-4   | Grad-5   | Disabled  |
-  //     ['#000000', '#303030', '#606060', '#909090', '#c0c0c0', '#e0e0e0', '#8c8c8c'], // Case Data
-  //     ['#3998db', '#56a8e3', '#6cb6eb', '#7fc1f0', '#94cef7', '#b8e1ff', '#8c8c8c'], // Scenario 1
-  //     ['#876be3', '#987feb', '#a892f0', '#b5a2f5', '#c0affa', '#d0c2ff', '#8c8c8c'], // Scenario 2
-  //     ['#cc5ac7', '#e070db', '#eb7ce6', '#f291ee', '#faa0f6', '#fcb6f9', '#8c8c8c'], // Scenario 3
-  //     ['#eba73b', '#f2b552', '#f5c06c', '#faca7d', '#fad393', '#ffdea8', '#8c8c8c'], // Scenario 4
-  //     ['#34c290', '#3ecf9c', '#50deac', '#66edbe', '#76f5c8', '#87fad2', '#8c8c8c'], // Scenario 5
-  //     ['#ed6137', '#f8683b', '#f87c56', '#f89374', '#f9b19b', '#fbcfc2', '#8c8c8c'], // Scenario 6
-  //     ['#21b3c0', '#23c3d3', '#37ccd8', '#57d6de', '#85e2e7', '#b5edf0', '#8c8c8c'], // Scenario 7
-  //     ['#90b748', '#a0c750', '#aed06a', '#bdd885', '#d0e3a8', '#e3eeca', '#8c8c8c'], // Scenario 8
-  //   ],
-  // },
 });

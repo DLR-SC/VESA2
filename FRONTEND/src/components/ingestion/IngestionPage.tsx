@@ -33,9 +33,7 @@ const IngestionPage: React.FC = () => {
 		setActiveStep(0);
 	};
 
-	// The polled job status decides the step: running/stopped/failed -> Import (SyncControl shows
-	// progress, or Resume / Start Over), completed -> Analyze. A job the user has Reset stays ignored,
-	// so its outcome can't pull the page back; idle (no job yet) leaves the user where they are.
+	// The polled job decides the step, a job the user has Reset is ignored
 	useEffect(() => {
 		if (!isSuccess || !syncStatus) return;
 		const { status, total, current_prefix, job_id } = syncStatus;

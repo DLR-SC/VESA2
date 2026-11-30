@@ -13,20 +13,20 @@ This query is used to get the abstract of a dataset by its id.
 ## Initial Load Query  
 
 For the initial page load, we want to get all the datasets from the  
-Dataset and the STACCollection in the database.  
+Dataset collection.  
 This query will return all the dataset ids in the database which can used as @keys(bindVars)  
 in other queries which requires all the dataset ids.  
 
 ## Keyword Query  
 
 This query is used to get all the keywords from the  
-Dataset collection and the STACCollection.  
+Dataset collection.  
 Collects all keywords and count along with dataset_ids of  
 all the Dataset that contain the keyword.  
 
 ```javascript
 /**
- * @param keys - Array of dataset_ids from Dataset and STACCollection
+ * @param keys - Array of dataset_ids from the Dataset collection
  * @returns - Array of objects containing the keyword, counts and dataset_ids in which the keyword is present
  */
 ```
@@ -49,7 +49,7 @@ and returns information about the PANGAEA dataset and STAC dataset
 ```javascript
 /**
  * @param keys - Array of dataset ids
- * @returns - Array of objects containing Dataset/STACCollection information
+ * @returns - Array of objects containing Dataset information
  */
 ```
 
@@ -68,7 +68,7 @@ The third option is the map with only the datasets that have a null coverage obj
 
 ## Time Query
 
-This Query is used to get all the dataset_ids from the Dataset and STACCollection
+This Query is used to get all the dataset_ids from the Dataset collection
 that are within the given time range.
 
 ```javascript
@@ -82,12 +82,12 @@ that are within the given time range.
 
 ## Valid Query
 
-This query is used to check if the id exists in the Dataset or STACCollection
+This query is used to check if the id exists in the Dataset collection
 
 ```javascript
  /**
   * @key is retrieved from the request parameters.
-  * @returns true if the id exists in either of the collections
+  * @returns true if the id exists in the collection
   */
 ```  
 This query was mainly used in __tests__  

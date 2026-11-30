@@ -3,11 +3,7 @@ import { Box, TextField, Typography, Alert, Button, Stack, useTheme, AlertTitle,
 import CheckIcon from '@mui/icons-material/Check';
 import repoPresets from './repoPresets.json';
 
-// Known OAI-PMH repositories — prefill the real base URL; the proxy negotiates the schema.
-// Add sources by editing repoPresets.json (no code change). `set` may be "" and `batchDelay`
-// is in seconds. `proxyPath` (optional) is a bundled hand-written proxy for that source, surfaced
-// as a ready-made example under the Custom Proxy mode.
-// (A base URL may itself carry a query string; transport joins params with `&` vs `?` accordingly.)
+// Presets live in repoPresets.json. batchDelay is in seconds, proxyPath is a bundled proxy shown under Custom Proxy
 interface RepoPreset {
   id: string; label: string; oaiUrl: string; set: string; dataset: string; batchDelay: number;
   proxyPath?: string;
@@ -28,8 +24,7 @@ const PALETTE = [
   '#42c176',
 ];
 
-// A custom proxy exposes GET <base>/records returning IDataAdapter. Accept a base URL or a
-// full /records URL — normalise to the endpoint SyncOrchestrator harvests.
+// Accepts a proxy base URL or its full /records URL
 const buildRecordsUrl = (base: string) => {
   const trimmed = base.trim().replace(/\/+$/, '');
   return /\/records$/.test(trimmed) ? trimmed : `${trimmed}/records`;
@@ -46,7 +41,6 @@ export interface InspectConfig {
 
 interface HandshakeFormProps {
   onInspect: (config: InspectConfig) => void;
-  // Custom Proxy path: a proxy that already emits /records → skip inspection, import directly.
   onIngestDirect?: (config: { url: string; prefix: string; limit: number; color: string; batchDelay: number }) => void;
   isSystemBusy?: boolean;
 }
@@ -60,7 +54,7 @@ const HandshakeForm: React.FC<HandshakeFormProps> = ({ onInspect, onIngestDirect
   const [color, setColor] = useState(PALETTE[0]);
   const [batchDelay, setBatchDelay] = useState(1);
   const [activePreset, setActivePreset] = useState<string | null>(null);
-  // 'oai' = explore via ListMetadataFormats (inspect first); 'custom' = user's own proxy (import direct).
+  // oai = inspect first, custom = the user's own proxy, imported directly
   const [mode, setMode] = useState<'oai' | 'custom'>('oai');
   const [proxyUrl, setProxyUrl] = useState('');
 
@@ -73,9 +67,8 @@ const HandshakeForm: React.FC<HandshakeFormProps> = ({ onInspect, onIngestDirect
     setBatchDelay(preset.batchDelay);
   };
 
-  // Prefill Custom Proxy with a bundled hand-written proxy — a working example of the /records contract.
+  // relative path, the backend resolves it against itself
   const handleExampleProxy = (preset: RepoPreset) => {
-    // Backend-relative path: the backend fetches it and resolves it against itself.
     setProxyUrl(preset.proxyPath ?? '');
     setPrefix(preset.dataset);
   };
@@ -226,7 +219,7 @@ const HandshakeForm: React.FC<HandshakeFormProps> = ({ onInspect, onIngestDirect
         </Tooltip>
       </Box>
 
-      {/* Source colour — drives the accent in ConnectedSources and chart series */}
+      {/* source colour, used in ConnectedSources and the charts */}
       <Box>
         <Typography variant="caption" color="text.disabled" display="block" sx={{ mb: 1 }}>
           Source Color

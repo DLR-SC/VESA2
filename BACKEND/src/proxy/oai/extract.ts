@@ -1,13 +1,8 @@
 import { IDataAdapter, IAuthor, IKeyword, ISpatial, ITemporal } from "../../ingestion/contracts/IDataAdapter";
 import { slugify } from "./slugify";
 
-// Universal heuristic extractor: turn ANY parsed OAI-PMH record into IDataAdapter by
-// recognising field conventions + standard geo/temporal encodings — no per-schema code.
-// Verified against oai_datacite, eml, pan_md and oai_dc. Good-universal, not perfect:
-// it recovers geo/temporal reliably (encodings are standardised) and title/abstract/
-// authors/keywords by naming convention; it won't replicate bespoke per-source cleanups.
-// ~one tree-walk per field; fine for page-sized records — collapse to a single walk only
-// if a profiler ever complains.
+// Maps any parsed OAI-PMH record to IDataAdapter by field names, no per-schema code.
+// Checked against oai_datacite, eml, pan_md and oai_dc.
 
 const isObj = (x: any): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 
@@ -50,7 +45,7 @@ function entriesByKey(node: any, re: RegExp): any[] {
 function firstNumberByKey(node: any, re: RegExp): number | null {
   for (const v of entriesByKey(node, re)) {
     const n = parseFloat(text(v));
-    if (Number.isFinite(n)) return n; // Number.isFinite keeps a legit 0 (the old `|| null` dropped it)
+    if (Number.isFinite(n)) return n; // keeps a real 0
   }
   return null;
 }
@@ -97,8 +92,7 @@ function extractSpatial(meta: any): ISpatial | null {
   return { west, east, south, north };
 }
 
-// Metadata housekeeping dates (revision / harvest / stamp) are NOT data coverage — a
-// DIF Last_Revision or an EML dateStamp would otherwise drag every timeline to "today".
+// Revision and harvest dates are not coverage, they would pull every timeline to today
 const META_DATE_KEY = /revision|stamp|metadata|harvest|modif|accessed|updated|download/i;
 const DATE_TOKEN = /\d{4}(-\d{2}(-\d{2})?)?/;
 
@@ -119,8 +113,7 @@ function collectDates(node: any, re: RegExp, out: string[] = []): string[] {
 }
 const sortedUniq = (xs: string[]) => [...new Set(xs)].sort();
 
-// Temporal coverage from explicit begin/end fields; otherwise a single publication
-// point. Never builds a range out of scattered dates — that's how revision dates leak in.
+// Begin/end fields if present, else the publication date. Never a range built from loose dates
 function extractTime(meta: any): { publicationDate: string | null; temporal: ITemporal | null } {
   const begin = sortedUniq(collectDates(meta, /begin|start/i));
   const end = sortedUniq(collectDates(meta, /\bend|stop/i));
@@ -165,7 +158,7 @@ export function extract(record: any, source = "oai"): IDataAdapter | null {
 
   const authors = uniqById(
     entriesByKey(meta, /creator$|author$/i)
-      // DIF and some DC feeds pack co-authors into one "A; B; C" string — split them.
+      // DIF and some DC feeds put all authors in one "A; B; C" string
       .flatMap((e) => (typeof e === "string" ? e.split(/\s*;\s*/) : [e]))
       .map(parseAuthor)
       .filter((a): a is IAuthor => !!a && !!a.lastName)

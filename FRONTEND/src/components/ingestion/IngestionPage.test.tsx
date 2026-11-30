@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// The page polls /sync/status; when idle the backend keeps returning the last job.
+// when idle, /sync/status keeps returning the last job
 const poll = vi.hoisted(() => ({ status: null as any }));
 vi.mock('../../store/services/syncApi', () => ({
   useGetSyncStatusQuery: () => ({ data: poll.status, isSuccess: true }),
@@ -19,7 +19,7 @@ const job = (status: string, job_id = '42') =>
   ({ status, processed: 20, total: 100, current_prefix: 'pangaea', job_id, error_message: 'Handshake failed: x' });
 const page = () => <MemoryRouter><IngestionPage /></MemoryRouter>;
 
-// ponytail: in-memory localStorage, because Node 25's built-in (method-less) localStorage shadows jsdom's.
+// Node 25 has its own empty localStorage that hides jsdom's, so use a simple map
 beforeEach(() => {
   const store = new Map<string, string>();
   vi.stubGlobal('localStorage', {
@@ -47,7 +47,7 @@ describe('IngestionPage: the polled job status decides the step', () => {
     poll.status = job('failed');
     const { rerender } = render(page());
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
-    poll.status = job('failed'); // next poll: same job, fresh object
+    poll.status = job('failed'); // next poll, same job
     rerender(page());
     expect(screen.getByText('connect-step')).toBeInTheDocument();
     expect(screen.queryByText('import-step')).not.toBeInTheDocument();

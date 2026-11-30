@@ -63,8 +63,7 @@ const DatasetSlice = createSlice({
     setKeywordData(state, action: PayloadAction<IKeywordData[]>) {
       state.keywordData = action.payload;
     },
-    // Toggles a single geo point ID within the geo filterStack entry.
-    // Upserts the entry on first selection; removes it when the last point is deselected.
+    // Toggles one geo point id, the geo entry goes away when nothing is selected
     updateSelectedGeoData(state, action: PayloadAction<IDatasetID>) {
       const geoIdx = state.filterStack.findIndex((e) => e.type === "geo");
       if (geoIdx < 0) {
@@ -98,8 +97,7 @@ const DatasetSlice = createSlice({
     setIsFiltering(state, action: PayloadAction<boolean>) {
       state.isFiltering = action.payload;
     },
-    // Keywords are appended (sequential drill-down: A → B → C).
-    // Geo and time are upserted — only one instance of each is meaningful.
+    // Keywords stack up (A, then B, then C), geo and time are replaced
     pushFilter(state, action: PayloadAction<FilterEntry>) {
       if (action.payload.type === "keyword") {
         state.filterStack.push(action.payload);
@@ -120,7 +118,7 @@ const DatasetSlice = createSlice({
         (e) => e.type !== action.payload
       );
     },
-    // Removes only the last entry — used by the undo listener.
+    // Removes only the last entry, used by undo
     popFilter(state) {
       state.filterStack.pop();
     },

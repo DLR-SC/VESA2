@@ -2,87 +2,72 @@
 
 ## Background
 
-Earlier versions of VESA2 fetched and merged data from multiple external APIs at the moment of each user request. This caused high latency, complicated ID mapping across sources, and fragile runtime dependencies on external availability.
+Earlier versions of VESA fetched and merged data from several external APIs on every user request. That meant high latency, messy ID mapping across sources and a hard dependency on those APIs being up.
 
-The current architecture separates the system into two distinct phases: a one-time **ingestion phase** (at setup time) and a **query phase** (at runtime). External data is pulled, normalized, and written into a local ArangoDB knowledge graph during setup. All runtime queries hit only the local graph.
+VESA2 splits the work into two phases. During **ingestion** (setup time) external data is pulled, normalised and written into a local ArangoDB knowledge graph. At **query time** every request only hits that local graph.
 
 ---
 
 ## Ingestion Phase
 
-The ingestion pipeline is triggered by the user via the **Setup** page in the frontend. It runs once per data source and does not need to be repeated unless the source data changes.
+Started from the **Setup** page. It runs once per source and only needs repeating when the source changes.
 
-### Setup UI
-
-The Setup page presents a form with the following fields:
+### Setup page
 
 | Field | Description |
 |-------|-------------|
-| API Endpoint URL | The URL of the proxy that serves records in the `IDataAdapter` format. |
-| Dataset Label | A short prefix (e.g. `pangaea`) used to namespace all IDs from this source. |
-| Limit | Total number of records to ingest. |
-| Batch Delay (s) | Seconds to wait between page requests (rate-limit control). |
-| Source Color | An accent color stored alongside the source config for use in the Connected Sources panel. |
+| OAI-PMH Source / Custom Proxy | Either an OAI-PMH endpoint (inspected first) or your own proxy that already returns `IDataAdapter` records. |
+| Repository Label | Short prefix (e.g. `pangaea`) that namespaces every ID from this source. |
+| Limit | Total number of records to import. |
+| Batch Delay (s) | Pause between pages, to stay under the source's rate limits. |
+| Colour | Colour of the source in Connected Sources and the charts. |
 
-Two built-in source presets (PANGAEA, GBIF) auto-fill the endpoint URL and recommended settings. Selecting a preset locks the URL field and routes the request through the corresponding built-in proxy.
+Presets for PANGAEA, GBIF and Zenodo fill in the OAI-PMH URL. Their bundled proxies (`/proxy/pangaea`, `/proxy/gbif`, `/proxy/zenodo`) are also offered as examples under Custom Proxy.
 
-If a dataset label is already in use, the form surfaces an **Overwrite** checkbox. Confirming overwrite purges all existing records for that prefix before re-ingesting.
+For an OAI-PMH source the **Inspect** step samples a few records, shows which schemas the source serves and how much geo, time and abstract data they carry, and then imports through the universal `/oai/records` proxy. If the label already exists the user has to confirm an overwrite.
 
-### Handshake Validation (`HandshakeValidator`)
+### Handshake
 
-Before the full sync starts, the system fetches exactly one record (`?limit=1`) from the target endpoint and checks that it conforms to the `IDataAdapter` schema: the `dataset` object must have an `id` and `title`, and `authors`/`keywords` must be arrays. If validation fails, the sync is rejected and the error is surfaced in the UI. The sync does not begin until this check passes.
-
-Both built-in proxies also accept `?mock=true`, which returns a hardcoded deterministic fixture record. This is useful for testing proxy connectivity without fetching live data, but the HandshakeValidator itself uses `?limit=1`, not the mock flag.
+There is no separate validation request. The first page of every import is the handshake: its first record must have `dataset.id`, `dataset.title` and array `authors`/`keywords`. If it fails, the job fails with `Handshake failed: ...` and nothing is written. An overwrite only purges the old records **after** this first page has passed, so a source that is down can't wipe existing data.
 
 ### Sync Orchestrator (`SyncOrchestrator`)
 
-Once validation passes, the orchestrator runs in the background and returns a job ID immediately. It:
+Runs in the background and returns a job ID straight away. It:
 
-1. Creates a `SyncLogs` entry with status `running`.
-2. Fetches records from the proxy in pages, using the `X-Next-Token` response header for pagination.
-3. For each batch: applies ID prefixing, extracts graph payloads, and writes them to ArangoDB via `GraphWriter.writeBatch`.
-4. Updates `SyncLogs` with progress counts after each batch.
-5. Marks the log entry `completed` or `failed` when done.
+1. Creates a `SyncLogs` entry with status `running` (a second import while one runs is refused with 409).
+2. Fetches pages from the proxy, following the `X-Next-Token` response header.
+3. Per page: prefixes the IDs, extracts graph payloads and writes them with `GraphWriter.writeBatch`.
+4. Saves `count_success` and the next page token (`resume_token`) after each page.
+5. Ends the job as `completed`, `stopped` or `failed`.
 
-On server restart, any `SyncLogs` entry still marked `running` is immediately set to `failed` — these are crash remnants from a previous process.
-
-The orchestrator accepts a configurable **inter-batch sleep** (from the Batch Delay field in the UI) to avoid overloading upstream APIs.
+**Stop** aborts the current page fetch or pause immediately and marks the job `stopped`. **Resume** continues a stopped or failed job from its saved token. A job still marked `running` when the server starts is left over from a crash, it is marked `failed` and can be resumed too.
 
 ### Prefixing Service (`PrefixingService`)
 
-Prepends the user-supplied label to all IDs in the packet before extraction. A packet with `dataset.id = "1234"` and prefix `pangaea` becomes `pangaea:1234`. This prevents ID collisions when multiple sources are ingested into the same graph.
+Prepends the label to every ID in the packet, so `dataset.id = "1234"` with label `pangaea` becomes `pangaea:1234`. This keeps IDs from different sources apart.
 
 ### Relation Extractor (`RelationExtractor`)
 
-Deconstructs each `IDataAdapter` packet into five components ready for ArangoDB:
-- A `Dataset` document node
-- Zero or more `Author` document nodes
-- Zero or more `Keywords` document nodes
-- `HasAuthor` edge records linking dataset → authors
-- `HasKeyword` edge records linking dataset → keywords
-
-IDs are slugified (lowercased, non-alphanumeric characters replaced with underscores) to produce valid ArangoDB `_key` values.
+Splits each `IDataAdapter` packet into a `Dataset` node, `Author` and `Keywords` nodes, and `HasAuthor` / `HasKeyword` edges. IDs are slugified (lowercase, non-alphanumerics to `_`) into ArangoDB `_key`s. Edge keys are a hash of their two ends, so the same edge always gets the same key.
 
 ### Graph Writer (`GraphWriter`)
 
-Writes each batch to ArangoDB using `overwriteMode: "update"` for documents (safe upsert) and `overwriteMode: "ignore"` for edges (de-duplication). In-memory deduplication within a batch prevents constraint errors when multiple datasets share the same author or keyword.
-
-Records with `null` temporal extents (both `start` and `end` null) are filtered out before writing.
+Writes each batch with `overwriteMode: "update"` for nodes and `"ignore"` for edges, so re-imports and resumes upsert instead of duplicating. Datasets whose start and end date are both null are skipped.
 
 ---
 
 ## Database Schema
 
-**Database name:** `vesa2db`
+**Database name:** `vesa2db` (created with its collections on first start by `ArangoInitService`)
 
 ### Document Collections
 
 | Collection | Key fields |
 |------------|-----------|
-| `Dataset` | `_key` (slugified prefixed ID), title, abstract, URI, publicationDate, spatial, temporal, source_prefix |
+| `Dataset` | `_key`, title, abstract, URI, publicationDate, spatial, temporal, source_prefix |
 | `Author` | `_key`, firstName, lastName, source_prefix |
 | `Keywords` | `_key`, name, source_prefix |
-| `SyncLogs` | status, prefix, source_url, count_success, count_failure, total_limit, start_time, end_time, ui_config |
+| `SyncLogs` | status, prefix, source_url, count_success, total_limit, batch_size, inter_batch_sleep_ms, resume_token, start_time, end_time, error_message, ui_config |
 
 ### Edge Collections
 
@@ -91,31 +76,31 @@ Records with `null` temporal extents (both `start` and `end` null) are filtered 
 | `HasAuthor` | `Dataset` → `Author` | Links each dataset to its contributors. |
 | `HasKeyword` | `Dataset` → `Keywords` | Links each dataset to its subject tags. |
 
-`SyncLogs` stores one entry per ingestion job. The `ui_config` field persists per-source settings (color, endpoint, label) so the Connected Sources panel can display them after the page reloads.
+Connected Sources (`/sync/history`) lists the latest job of every label that wrote records, whatever its status, so partial imports stay visible and deletable.
 
 ---
 
 ## Query Phase
 
-At runtime, the frontend (RTK Query) sends requests to Express routes. The routes call gateway services (`DatasetService`, `KeywordService`, `AuthorService`), which delegate to `VesaAdapter`. The adapter translates each request into an AQL query against the local graph and returns the result. No external API calls occur during normal use.
+The frontend (RTK Query) calls the Express routes, which go through the gateway services (`DatasetService`, `KeywordService`, `AuthorService`) to `VesaAdapter`, which runs the AQL against the local graph. No external calls happen in normal use. See [API.md](../API.md) for the routes.
 
-The frontend uses crossfilter2 for client-side multi-dimensional filtering: selecting a region on the map, a keyword in the word cloud, or an author in the chord diagram narrows the dataset slice shown in all other visualizations simultaneously.
+Filters (keyword, map region, time range) are kept as a stack in the `dataset` slice. Listeners in `store/listeners` intersect the dataset IDs of all active filters and refresh every chart from that set.
 
 ### Visualizations
 
 | Component | Data source | What it shows |
 |-----------|-------------|---------------|
-| Geo Map | spatial extent per dataset | Dataset geographic coverage |
-| Time Series | temporal extent per dataset | Publication timeline |
-| Word Cloud | keyword frequency per dataset slice | Thematic topics |
-| Chord Diagram | author co-occurrence across datasets | Contributor network |
-| Data Grid | full dataset list for current slice | Tabular detail view |
+| Geo Map | spatial extent per dataset | Geographic coverage |
+| Time Series | temporal coverage per dataset | Coverage over time |
+| Word Cloud | TF-IDF scored keywords of the current slice | Thematic topics |
+| Chord Diagram | author co-occurrence | Contributor network |
+| Data Grid | datasets of the current slice | Tabular detail |
 
 ---
 
 ## Data Contract (`IDataAdapter`)
 
-Any proxy that returns this structure can be connected to VESA2 without changes to the backend ingestion pipeline:
+Any proxy that returns this shape can be connected without backend changes:
 
 ```ts
 interface IDataAdapter {
@@ -134,9 +119,4 @@ interface IDataAdapter {
 }
 ```
 
-The proxy endpoint should:
-- Accept `?limit=N` to control page size.
-- Return `X-Next-Token` in the response headers when more pages are available.
-- Accept `?mock=true` to return a single deterministic fixture record (used in development/testing).
-
-The built-in proxies for PANGAEA (`/pangaea/records`) and GBIF (`/gbif/records`) are working reference implementations.
+The proxy endpoint should accept `?limit=N` and `?token=...`, and return `X-Next-Token` in the response headers while more pages exist. `?mock=true` returning one fixed record is handy for manual checks. Reference implementations: `/proxy/pangaea/records`, `/proxy/gbif/records`, `/proxy/zenodo/records` and the universal `/oai/records`.

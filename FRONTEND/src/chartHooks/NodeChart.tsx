@@ -13,9 +13,7 @@ const NodeChart: React.FC<INodeChartProps> = ({ data }) => {
     null
   );
 
-  // Deferred init — browser paints the shell before amCharts runs.
-  // setChartSeries() inside the timeout triggers a re-render; the data effect
-  // fires with both chartSeries and data ready at that point.
+  // Deferred so the browser paints first
   useEffect(() => {
     let root: am5.Root | undefined;
     const id = setTimeout(() => {

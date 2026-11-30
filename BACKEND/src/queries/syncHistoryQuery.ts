@@ -1,8 +1,6 @@
 import { AQLQuery } from "../types/types";
 
-// One entry per source label that has records in the graph, whatever its last job's status, so a
-// stopped, failed or still-running import stays visible (and deletable) instead of becoming orphaned
-// data. A label whose latest job wrote nothing falls back to its latest job that did.
+// Latest job per label that wrote records, any status, so partial imports stay listed
 export const syncHistoryQuery: AQLQuery = `
 FOR log IN SyncLogs
   FILTER log.count_success > 0

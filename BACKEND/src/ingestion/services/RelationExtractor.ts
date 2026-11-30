@@ -11,8 +11,7 @@ export interface GraphPayload {
   edgesHasKeyword: Edge[];
 }
 
-// Deterministic edge _key: GraphWriter saves edges with overwriteMode "ignore", which only skips a
-// document whose _key already exists, so re-imports and resumes upsert instead of duplicating.
+// Fixed _key so overwriteMode "ignore" in GraphWriter skips edges that already exist
 const edge = (_from: string, _to: string): Edge => ({
   _key: createHash('sha1').update(`${_from}|${_to}`).digest('hex'),
   _from,
