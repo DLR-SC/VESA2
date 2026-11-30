@@ -30,10 +30,10 @@ Follow these steps to get the application running:
 
     ```bash
     git clone <repository-url>
-    cd vesa2
+    cd VESA2
     ```
 
-3. **Start the Application:**
+2. **Start the Application:**
 
     ```bash
     docker compose up --build
@@ -65,18 +65,19 @@ Only containers removed with `podman compose down` stay down; start them again w
 
 ## 🔌 Connecting a Data Source
 
-On first run the database is empty. VESA2 ingests data through a local proxy API that fetches records from an external source and transforms them into the [VESA Data Adapter (`IDataAdapter`)](BACKEND/src/ingestion/contracts/IDataAdapter.ts) contract. The built-in proxies for PANGAEA and GBIF are ready-to-use examples and starting points for custom sources:
+On first run the database is empty. VESA2 ingests data through a local proxy API that fetches records from an external source and transforms them into the [VESA Data Adapter (`IDataAdapter`)](BACKEND/src/ingestion/contracts/IDataAdapter.ts) contract. The built-in proxies for PANGAEA, GBIF and Zenodo are ready-to-use examples and starting points for custom sources:
 
 - [`BACKEND/src/proxy/pangaeaProxy.ts`](BACKEND/src/proxy/pangaeaProxy.ts)
 - [`BACKEND/src/proxy/gbifProxy.ts`](BACKEND/src/proxy/gbifProxy.ts)
+- [`BACKEND/src/proxy/zenodoProxy.ts`](BACKEND/src/proxy/zenodoProxy.ts)
 
 Once a proxy is running, use the **Setup** page in the frontend to ingest data:
 
-1. Open http://localhost:3000 and navigate to **Setup**
-2. Enter the proxy URL, a source prefix, batch size, and record limit
-3. Click **Validate** — the system fetches one record to verify the [`IDataAdapter`](BACKEND/src/ingestion/contracts/IDataAdapter.ts) schema
-4. Click **Start Sync** — data is ingested in batches into the local graph
-5. Once complete, the main dashboard is populated and ready to explore
+1. Open http://localhost:3000 and navigate to **Setup** (it opens by itself while the database is empty, later via **Data Sources** → **Add Source**)
+2. Choose **OAI-PMH Source** (paste an endpoint URL or pick a known repository) or **Custom Proxy** (enter the proxy URL), then set a repository label and record limit
+3. Click **Inspect Source** — the system fetches sample records to check the [`IDataAdapter`](BACKEND/src/ingestion/contracts/IDataAdapter.ts) schema, then click **Ingest ▶** (with Custom Proxy click **Import Records** instead)
+4. Click **Start Import** — data is ingested in batches into the local graph
+5. Once complete, click **View Dashboard** — the main dashboard is populated and ready to explore
 
 > 💡 **TIP**
 > Any proxy that returns the [VESA Data Adapter (`IDataAdapter`)](BACKEND/src/ingestion/contracts/IDataAdapter.ts) schema integrates without any backend changes.
@@ -92,7 +93,7 @@ Once a proxy is running, use the **Setup** page in the frontend to ingest data:
     npm run dev
     ```
 
-    Before running, open the `.env` file and set `ARANGO_URL`, `ARANGO_DB_NAME`, `ARANGO_USER`, and `ARANGO_PASS`.
+    Before running, open the `.env` file and set `ARANGO_URL`, `ARANGO_DB_NAME`, `ARANGO_USER`, and `ARANGO_PASS`. No local ArangoDB? `docker compose up -d arangodb` starts one that matches the template defaults. The backend runs on port 3001 (`NODE_PORT`).
 
 - **Run Frontend:**
 
@@ -103,7 +104,7 @@ Once a proxy is running, use the **Setup** page in the frontend to ingest data:
     npm start
     ```
 
-    Before running, open the `.env` file and set `VITE_API_URL` to point to your running backend.
+    Before running, open the `.env` file and set `VITE_API_URL` to point to your running backend (`http://localhost:3001` by default). The app opens on http://localhost:3000.
 
 ## 🤝 How to Contribute
 
@@ -116,7 +117,7 @@ We are happy to receive contributions to VESA2 in the form of pull requests via 
 
 ## 📚 Further Documentation
 
-Documentation is located in the [`BACKEND/docs/`](BACKEND/docs/) directory and covers API routes, AQL queries, database structure, architecture, and tests.
+Documentation is located in the [`BACKEND/docs/`](BACKEND/docs/) directory and covers API routes, AQL queries, database structure, and architecture.
 
 ## 📜 Contributor Covenant Code of Conduct
 
