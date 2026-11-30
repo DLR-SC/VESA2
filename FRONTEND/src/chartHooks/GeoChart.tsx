@@ -49,15 +49,13 @@ const GeoChart: React.FC<IGeoChartProps> = ({
   const legendRef = useRef<am5.Legend | null>(null);
   const selectedLegendRef = useRef<am5.Legend | null>(null);
 
-  // Stable ref so the data-rebuild effect can read the current selection
-  // without listing selectedIDs as a dependency (which would cause a full rebuild on click).
+  // ref so a click doesn't rebuild the whole map
   const selectedIDsRef = useRef<IDatasetID[]>(selectedIDs);
   useEffect(() => {
     selectedIDsRef.current = selectedIDs;
   }, [selectedIDs]);
 
-  // Registry of live bullet circles keyed by dataset ID.
-  // Populated by createBullet on each data.setAll(); cleared before each rebuild.
+  // live bullet circles by dataset id, cleared before each rebuild
   const bulletMapRef = useRef<Map<IDatasetID, am5.Circle>>(new Map());
 
   const { data: historyData } = useGetSyncHistoryQuery();
@@ -70,14 +68,13 @@ const GeoChart: React.FC<IGeoChartProps> = ({
     [historyData]
   );
 
-  // Stable ref so amCharts callbacks always read the latest colors without stale closures
+  // ref so amCharts callbacks see the latest colors
   const sourceColorRef = useRef<SourceColor[]>(sources);
   useEffect(() => {
     sourceColorRef.current = sources;
   }, [sources]);
 
-  // Rebuild map data only when the dataset itself changes.
-  // Reads selectedIDsRef (not selectedIDs) so a click never triggers a full data rebuild.
+  // Rebuild map data only when the datasets change
   useEffect(() => {
     setGeoData(
       data.map((item) => ({
@@ -88,18 +85,14 @@ const GeoChart: React.FC<IGeoChartProps> = ({
     );
   }, [data]);
 
-  // When selection changes, update bullet active states via the registry.
-  // No data.setAll() — the map is not rebuilt and the viewport stays stable.
+  // A new selection only flips bullet states, the map isn't rebuilt so the view stays put
   useEffect(() => {
     bulletMapRef.current.forEach((circle, id) => {
       circle.set("active", selectedIDs.includes(id));
     });
   }, [selectedIDs]);
 
-  // Initialize the chart once, deferred so the browser can paint the shell first.
-  // setChart() called inside the timeout triggers re-render; the geoData update
-  // effect will have already run (geoData is derived from props.data on mount),
-  // so the chart update effect fires immediately with data ready.
+  // Init once, deferred so the browser paints first
   useEffect(() => {
     let root: am5.Root | undefined;
     const id = setTimeout(() => {
@@ -152,8 +145,7 @@ const GeoChart: React.FC<IGeoChartProps> = ({
     if (legendRef.current) legendRef.current.set("visible", toggleLegend);
   }, [toggleLegend]);
 
-  // Update pointSeries data when geoData changes.
-  // Clear the bullet registry first so stale circles from the old dataset don't persist.
+  // New geoData, clear the old bullets first
   useEffect(() => {
     if (!chart) return;
     const pointSeries = chart.series.values.find(
@@ -169,7 +161,7 @@ const GeoChart: React.FC<IGeoChartProps> = ({
 
 export default GeoChart;
 
-// ── Helper functions ──────────────────────────────────────────────────────────
+// Helpers────────────
 
 function createChart(root: am5.Root): am5map.MapChart {
   return root.container.children.push(

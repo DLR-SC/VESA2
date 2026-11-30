@@ -53,9 +53,6 @@ export const dataApi = createApi({
     getTimeDatasetData: builder.mutation<DatasetResponse, postTimeDataRequestType>({
       query: (req) => ({ url: "time/main", method: "POST", body: req }),
     }),
-    getTimeKeywordData: builder.mutation<DatasetResponse, postTimeDataRequestType>({
-      query: (req) => ({ url: "time/keywords", method: "POST", body: req }),
-    }),
     getInitialAuthorData: builder.query<AuthorDataResponse, void>({
       query: () => "author/all",
     }),
@@ -65,12 +62,5 @@ export const dataApi = createApi({
   }),
 });
 
-export const {
-  useGetInitialDatasetsQuery,
-  useGetInitialKeywordDataQuery,
-  useGetRelatedKeywordDataMutation,
-  useGetRelatedDatasetsMutation,
-  useGetTimeDatasetDataMutation,
-  useGetInitialAuthorDataQuery,
-  useGetAuthorDataMutation,
-} = dataApi;
+// the mutations are called from store/listeners through dataApi.endpoints
+export const { useGetInitialDatasetsQuery, useGetInitialKeywordDataQuery, useGetInitialAuthorDataQuery } = dataApi;

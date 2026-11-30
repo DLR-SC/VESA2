@@ -15,16 +15,14 @@ function LineSeriesChartContainer(props: IContainerProps): JSX.Element {
   const timeData = useAppSelector((state) => state.dataset.timeData);
   const dispatch = useAppDispatch();
 
-  // Stable debounce — created once, survives re-renders so timeData updates
-  // don't reset the 500ms timer mid-flight.
+  // created once so new timeData doesn't restart the 500ms timer
   const debouncedHandleScroll = React.useRef(
     _.debounce((range: TemporalCoverage) => {
       dispatch(filterByTimeRange(range));
     }, 500)
   ).current;
 
-  // timeData is null until the worker has produced a result (even an empty one), so
-  // spin through both the HTTP fetch and the worker phase — empty result != pending.
+  // timeData is null until the worker answers, an empty result is not pending
   if (isFetching || timeData === null) {
     return (
       <CenteredCard>

@@ -19,16 +19,14 @@ function ColumnSeriesChart(props: ITimeSeriesProps): JSX.Element {
     props.initialDate
   );
 
-  // Ref to the main date axis. The dispatch effect uses its zoom position to tell a
-  // programmatic reset (snapped to full: start 0 / end 1) from a real user selection.
+  // Main date axis, a zoom of start 0 / end 1 is our own reset, not a user selection
   const xAxisRef = React.useRef<am5xy.DateAxis<am5xy.AxisRenderer> | null>(null);
 
-  // Holds the latest props.data so the deferred init can populate the chart
-  // without waiting for a subsequent data change.
+  // latest data, for the deferred init
   const initDataRef = React.useRef(props.data);
   useEffect(() => { initDataRef.current = props.data; }, [props.data]);
 
-  // Stable ref to the callback so the chart-init closure never captures a stale value.
+  // keeps the callback current inside the chart closure
   const handleScrollRef = React.useRef(props.handleScroll);
   useEffect(() => {
     handleScrollRef.current = props.handleScroll;
@@ -216,9 +214,7 @@ function ColumnSeriesChart(props: ITimeSeriesProps): JSX.Element {
     cursor.lineY.set("visible", false);
   }
 
-  // Chart initialisation — deferred so the browser can paint the shell before
-  // amCharts runs. initDataRef holds the latest data so we can populate the chart
-  // immediately after init without waiting for another props.data change.
+  // Deferred so the browser paints first, then filled from initDataRef
   useEffect(() => {
     let root: am5.Root | undefined;
     const id = setTimeout(() => {
@@ -255,9 +251,7 @@ function ColumnSeriesChart(props: ITimeSeriesProps): JSX.Element {
     };
   }, []);
 
-  // Data update — fires whenever the Redux timeData slice changes. Snap back to the
-  // full extent instantly (duration 0) so the reset emits no animation frames the
-  // dispatch effect could mistake for a user selection.
+  // New timeData resets the zoom with duration 0, so no animation frame looks like a user selection
   useEffect(() => {
     if (chartRef.current && scrollbarRef.current && xAxisRef.current) {
       const mainSeries = chartRef.current.series.getIndex(0);
@@ -272,9 +266,7 @@ function ColumnSeriesChart(props: ITimeSeriesProps): JSX.Element {
     }
   }, [props.data]);
 
-  // Propagate the selected range to the container — but skip the programmatic reset,
-  // which leaves the axis at full zoom (start 0 / end 1). The null check also covers
-  // the deferred mount, before the chart exists.
+  // Sends the picked range up, skips our own reset (full zoom) and the time before the chart exists
   useEffect(() => {
     const axis = xAxisRef.current;
     if (!axis) return;

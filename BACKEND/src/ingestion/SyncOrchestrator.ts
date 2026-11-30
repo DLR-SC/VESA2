@@ -17,18 +17,16 @@ export interface SyncState {
   job_id?: string;
   error_message?: string;
   source_url?: string;
-  stopping?: boolean; // Stop was requested and the job is winding down
+  stopping?: boolean;
 }
 
-// Thrown by sync()/resume() while another import runs; the router answers 409.
 export class SyncBusyError extends Error {
   constructor() {
     super('An import is already running. Stop it first.');
   }
 }
 
-// Above the proxies' own worst case (3 tries x 45 s + 28 s backoff), so a slow-but-alive source
-// still gets through while a hung one fails instead of blocking the job forever.
+// Longer than the proxies' own retries (3 x 45s + 28s), so only a hung source times out
 const FETCH_TIMEOUT_MS = 180_000;
 
 const IDLE: SyncState = { status: 'idle', processed: 0, total: 0, current_prefix: '' };
@@ -40,9 +38,9 @@ interface HarvestJob {
   limit: number;
   batchSize: number;
   sleepMs: number;
-  token: string | null;  // null = start from the first page
-  validated: boolean;    // the first page already passed checkRecord (a resumed job that wrote data)
-  overwrite: boolean;    // purge the label's old data, but only once the first page has passed
+  token: string | null;
+  validated: boolean;
+  overwrite: boolean;
 }
 
 export class SyncOrchestrator {
@@ -50,22 +48,19 @@ export class SyncOrchestrator {
   private extractor = new RelationExtractor();
   private writer: GraphWriter;
   private state: SyncState = { ...IDLE };
-  // One controller per job: stop() aborts its in-flight page fetch and the pause between batches.
+  // One per job, stop() aborts the current fetch or pause
   private abort: AbortController | null = null;
 
   constructor(private db: Database) {
     this.writer = new GraphWriter(db);
-    // On every startup, any SyncLog still marked 'running' is a crash remnant — mark it failed.
-    this._cleanupOrphanedJobs().catch(err =>
-      console.error('[SyncOrchestrator] Failed to clean up orphaned jobs:', err)
-    );
   }
 
   private get logs() {
     return this.db.collection('SyncLogs');
   }
 
-  private async _cleanupOrphanedJobs(): Promise<void> {
+  // Run once at startup, after the DB exists. A SyncLog still 'running' then is left over from a crash
+  public async cleanupOrphanedJobs(): Promise<void> {
     await this.db.query(`
       FOR log IN SyncLogs
         FILTER log.status == 'running'
@@ -81,7 +76,6 @@ export class SyncOrchestrator {
     return this.state;
   }
 
-  // Clears in-memory state, e.g. so /sync/status doesn't surface a deleted job once SyncLogs is empty.
   public resetState(): void {
     this.state = { ...IDLE };
     this.abort = null;
@@ -97,7 +91,7 @@ export class SyncOrchestrator {
       `);
       if (cursor.hasNext) {
         const log = await cursor.next();
-        // A 'running' entry while nothing runs in this process means the previous process crashed.
+        // 'running' in the DB while nothing runs here means the process crashed
         const status: SyncStatus = log.status === 'running' ? 'failed' : log.status;
         return {
           status,
@@ -115,13 +109,9 @@ export class SyncOrchestrator {
     return this.state;
   }
 
-  // Removes every trace of a source by prefix (except the job doing an overwrite, if given). Data
-  // collections first, SyncLogs last, so a partial failure leaves the source listed and the call
-  // safe to retry. 6 sequential removes, not a DB transaction; wrap in db.beginTransaction if a
-  // half-deleted source ever shows up in practice.
+  // Data first and SyncLogs last, so a purge that fails halfway can just be run again
   public async purgeSource(prefix: string, keepJobId = ''): Promise<void> {
-    const targetCollections = ['Dataset', 'Author', 'Keywords', 'HasAuthor', 'HasKeyword'];
-    for (const col of targetCollections) {
+    for (const col of ['Dataset', 'Author', 'Keywords', 'HasAuthor', 'HasKeyword']) {
       await this.db.query(
         `FOR doc IN @@col FILTER doc.source_prefix == @prefix REMOVE doc IN @@col`,
         { '@col': col, prefix }
@@ -139,7 +129,7 @@ export class SyncOrchestrator {
     this.abort.abort();
   }
 
-  // Marks a job as running *before* any await, so two near-simultaneous requests can't both start one.
+  // Set before any await, so two requests can't both start a job
   private claim(next: Partial<SyncState>): void {
     if (this.state.status === 'running') throw new SyncBusyError();
     this.state = { ...IDLE, ...next, status: 'running' };
@@ -204,7 +194,7 @@ export class SyncOrchestrator {
         batchSize: log.batch_size ?? 100,
         sleepMs: log.inter_batch_sleep_ms ?? 1000,
         token: log.resume_token ?? null,
-        validated: processed > 0, // a job that never wrote anything re-checks its first page
+        validated: processed > 0,
         overwrite: false,
       };
     } catch (err) {
@@ -215,7 +205,6 @@ export class SyncOrchestrator {
     return jobId;
   }
 
-  // Fire-and-forget: the caller gets the job ID right away; harvest() records its own outcome.
   private start(job: HarvestJob): void {
     const signal = this.abort!.signal;
     this.harvest(job, signal).catch(err =>
@@ -223,12 +212,12 @@ export class SyncOrchestrator {
     );
   }
 
+  // Proxies return IDataAdapter[] with an X-Next-Token header, or { records, nextToken }
   private async fetchPage(url: string, limit: number, token: string | null, signal: AbortSignal) {
     const params: Record<string, any> = { limit };
     if (token) params.token = token;
     const res = await axios.get(url, { params, signal, timeout: FETCH_TIMEOUT_MS });
     const body = res.data;
-    // A proxy answers either IDataAdapter[] (+ X-Next-Token header) or a { records, nextToken } envelope.
     if (body && !Array.isArray(body) && Array.isArray(body.records)) {
       return { records: body.records as IDataAdapter[], nextToken: (body.nextToken ?? null) as string | null };
     }
@@ -248,14 +237,14 @@ export class SyncOrchestrator {
       while (this.state.processed < limit) {
         const { records, nextToken } = await this.fetchPage(url, batchSize, token, signal);
 
+        // First page is the handshake, check it before purging or writing anything
         if (!validated) {
-          // The first page doubles as the handshake: check it before touching any existing data.
           const problem = checkRecord(records[0]);
           if (problem) throw new Error(problem);
           validated = true;
           if (job.overwrite) await this.purgeSource(prefix, id);
         }
-        if (records.length === 0) break; // source exhausted
+        if (records.length === 0) break;
 
         const take = records.slice(0, limit - this.state.processed);
         await this.writer.writeBatch(take.map(r => this.extractor.extract(this.prefixer.applyPrefix(prefix, r))), prefix);
@@ -271,16 +260,14 @@ export class SyncOrchestrator {
       }
       await this.finish(id, 'completed');
     } catch (err: any) {
-      // A stop aborts the in-flight fetch or the pause. The page being fetched is dropped and the
-      // stored resume_token still points at it, so Resume picks up exactly there.
+      // Stopped mid fetch: that page is dropped and resume_token still points to it
       if (signal.aborted) return this.finish(id, 'stopped');
       const reason = describeFetchError(err);
       await this.finish(id, 'failed', validated ? reason : `Handshake failed: ${reason}`);
     }
   }
 
-  // DB first, then memory. If the DB write fails, the row stays 'running' (the startup cleanup marks
-  // it failed later), but memory is always released so a new import can start.
+  // Memory is released even if the DB write fails, the startup cleanup then fixes the log
   private async finish(id: string, status: SyncStatus, error_message?: string): Promise<void> {
     try {
       await this.logs.update(id, { status, error_message: error_message ?? null, end_time: new Date().toISOString() });
@@ -288,7 +275,7 @@ export class SyncOrchestrator {
       this.state = { ...this.state, status, error_message, stopping: false };
       this.abort = null;
       const colour = status === 'completed' ? 32 : status === 'stopped' ? 33 : 31;
-      console.log(`\x1b[${colour}m[SyncOrchestrator] Job ${id}: ${status} at ${this.state.processed}/${this.state.total}${error_message ? ` — ${error_message}` : ''}\x1b[0m`);
+      console.log(`\x1b[${colour}m[SyncOrchestrator] Job ${id}: ${status} at ${this.state.processed}/${this.state.total}${error_message ? `, ${error_message}` : ''}\x1b[0m`);
     }
   }
 }

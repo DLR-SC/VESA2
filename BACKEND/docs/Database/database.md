@@ -40,8 +40,7 @@ Records flow through the pipeline in this order:
 
 ```
 Proxy API (/records)
-  → HandshakeValidator  (schema check on first record)
-  → SyncOrchestrator    (paginated batch fetch loop)
+  → SyncOrchestrator    (paginated batch fetch loop, first page is the schema check)
   → PrefixingService    (namespace IDs)
   → RelationExtractor   (split into Dataset / Author / Keyword payloads)
   → GraphWriter         (atomic upserts into ArangoDB)

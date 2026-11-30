@@ -1,11 +1,6 @@
 import repoPresets from './repoPresets.json';
 
-// The backend harvests through its own proxies, so a job's URL is internal plumbing. Show the source
-// the user actually picked instead:
-//   [self]/oai/records?source=<repo>&set=<set>&prefix=…  (universal OAI proxy) -> "<repo> (set: <set>)"
-//   [self]/proxy/pangaea/records                          (bundled proxy)      -> "PANGAEA (bundled proxy)"
-// [self] = relative, or this backend's loopback address as stored by the sync job. A custom external
-// proxy URL is shown exactly as entered.
+// Shows the source the user picked instead of our internal harvest URL, external proxies stay as typed
 const RELATIVE_BASE = 'http://self.invalid';
 const SELF_HOSTS = new Set(['self.invalid', '127.0.0.1', 'localhost']);
 const PRESETS = repoPresets as { label: string; proxyPath?: string }[];

@@ -5,7 +5,6 @@ import { listenerMiddleware } from "./listenerMiddleware";
 import SelectedKeywordReducer, { setSelectedKeyword } from "./selectedKeyword/selectedKeywordSlice";
 import { dataApi } from "./services/dataApi";
 import { miscApi } from "./services/miscApi";
-import { wordCloudApi } from "./services/wordCloudApi";
 import { syncApi } from "./services/syncApi";
 import { registerDataListeners } from "./listeners/dataListeners";
 
@@ -15,7 +14,6 @@ const rootReducer = combineReducers({
   ui: UIReducer,
   [dataApi.reducerPath]: dataApi.reducer,
   [miscApi.reducerPath]: miscApi.reducer,
-  [wordCloudApi.reducerPath]: wordCloudApi.reducer,
   [syncApi.reducerPath]: syncApi.reducer,
 });
 
@@ -23,12 +21,7 @@ export const Store = configureStore({
   reducer: rootReducer,
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware()
-      .concat(
-        dataApi.middleware,
-        miscApi.middleware,
-        syncApi.middleware
-        // logger,
-      )
+      .concat(dataApi.middleware, miscApi.middleware, syncApi.middleware)
       .prepend(listenerMiddleware.middleware),
 });
 
@@ -40,7 +33,6 @@ export const hardReset = () => (dispatch: AppDispatch) => {
   dispatch(setSelectedKeyword(null));
   dispatch(dataApi.util.resetApiState());
   dispatch(miscApi.util.resetApiState());
-  dispatch(wordCloudApi.util.resetApiState());
   dispatch(syncApi.util.resetApiState());
 };
 

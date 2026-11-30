@@ -1,4 +1,3 @@
-// Shared by the extractor so author/keyword IDs slug identically —
-// the graph dedups on these, so a consistent algorithm is correctness, not style.
+// Author and keyword ids must slug the same everywhere, the graph dedups on them
 export const slugify = (text: string) =>
   text.toLowerCase().trim().replace(/[^a-z0-9]/g, "_").substring(0, 254);

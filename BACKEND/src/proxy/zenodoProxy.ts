@@ -1,11 +1,11 @@
 import express, { Request, Response } from 'express';
-import axios from 'axios';
 import { XMLParser } from 'fast-xml-parser';
+import { fetchWithBackoff } from './oai/transport';
 import { IDataAdapter, IDataset, IAuthor, IKeyword } from '../ingestion/contracts/IDataAdapter';
 
 export const zenodoProxyRouter = express.Router();
 
-// Zenodo OAI-PMH endpoint — oai_datacite prefix yields the richest metadata
+// Zenodo OAI-PMH endpoint, oai_datacite has the richest metadata
 const OAI_BASE = "https://zenodo.org/oai2d";
 
 const parser = new XMLParser({
@@ -69,7 +69,7 @@ const MapDataset = (record: any, resource: any): IDataset => {
     resource.publicationYear ||
     null;
 
-  // Spatial: DataCite geoLocationBox — not all Zenodo records include this
+  // Spatial: DataCite geoLocationBox, not every record has one
   const geoLocations: any[] = resource.geoLocations?.geoLocation || [];
   const box = geoLocations[0]?.geoLocationBox || {};
 
@@ -134,7 +134,7 @@ const MapKeywords = (resource: any): IKeyword[] => {
     }));
 };
 
-// --- Mock Fixture (Identical structure to PANGAEA/GBIF for Handshake consistency) ---
+// Fixture for ?mock=true
 const MOCK_FIXTURE: IDataAdapter = {
   dataset: {
     id: "zenodo_mock_001",
@@ -149,35 +149,6 @@ const MOCK_FIXTURE: IDataAdapter = {
   authors: [{ id: "zenodo_mock_author", firstName: "Zenodo", lastName: "Validator" }],
   keywords: [{ id: "zenodo_mock_keyword", name: "validation" }],
 };
-
-const ZENODO_HEADERS = { "User-Agent": "VESA-Harvester-Bot" };
-const ZENODO_TIMEOUT_MS = 45_000;
-const ZENODO_RETRY_DELAYS_MS = [8_000, 20_000]; // Two retries before giving up
-
-async function fetchZenodoWithBackoff(url: string): Promise<string> {
-  let lastError: any;
-  for (let attempt = 0; attempt <= ZENODO_RETRY_DELAYS_MS.length; attempt++) {
-    try {
-      const { data } = await axios.get<string>(url, {
-        headers: ZENODO_HEADERS,
-        timeout: ZENODO_TIMEOUT_MS,
-      });
-      return data;
-    } catch (err: any) {
-      lastError = err;
-      const status = err.response?.status;
-      // Only retry on rate limiting or transient server errors; bail immediately on client errors.
-      const isTransient = !status || status === 429 || status >= 500;
-      if (!isTransient || attempt === ZENODO_RETRY_DELAYS_MS.length) break;
-      const waitMs = ZENODO_RETRY_DELAYS_MS[attempt];
-      console.warn(
-        `\x1b[33m[ZenodoProxy] Zenodo returned ${status ?? "network error"}, retrying in ${waitMs / 1000}s (attempt ${attempt + 1}/${ZENODO_RETRY_DELAYS_MS.length})...\x1b[0m`
-      );
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-  }
-  throw lastError;
-}
 
 // --- GET Endpoint for Records ---
 zenodoProxyRouter.get("/records", async (req: Request, res: Response): Promise<void> => {
@@ -194,11 +165,11 @@ zenodoProxyRouter.get("/records", async (req: Request, res: Response): Promise<v
       ? `${OAI_BASE}?verb=ListRecords&resumptionToken=${encodeURIComponent(token)}`
       : `${OAI_BASE}?verb=ListRecords&metadataPrefix=oai_datacite`;
 
-    const data = await fetchZenodoWithBackoff(url);
+    const data = await fetchWithBackoff(url);
     const jsonObj = parser.parse(data);
     const oai = jsonObj["OAI-PMH"];
 
-    // OAI-PMH protocol returns errors as XML inside a 200 response — detect and surface them.
+    // OAI-PMH sends errors as XML inside a 200
     if (oai?.error) {
       const code = oai.error?.code || "unknown";
       const message =

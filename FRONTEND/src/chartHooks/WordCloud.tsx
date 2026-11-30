@@ -41,9 +41,7 @@ function WordCloud(props: IWordCloudProps): JSX.Element {
     "#d0f500",
   ];
 
-  // Deferred init — browser paints the shell before amCharts runs.
-  // initDataRef holds the latest data so the chart can populate immediately after init
-  // without waiting for a subsequent props.data change.
+  // Deferred so the browser paints first, then filled from initDataRef
   React.useEffect(() => {
     let root: am5.Root | undefined;
     const id = setTimeout(() => {
@@ -102,13 +100,10 @@ function WordCloud(props: IWordCloudProps): JSX.Element {
   }, []);
 
   React.useLayoutEffect(() => {
-    // if (props.data)
-    //   if (props.data.length < 6) {
     series.current?.setAll({
       minFontSize: 9,
       maxFontSize: 36,
     });
-    //   }
     series.current?.data.setAll(props.data.slice(0, 500)); // wordcloud will not render smoothly above 500
     series.current?.labels.template.setAll({
       paddingTop: 5,

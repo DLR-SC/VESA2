@@ -1,5 +1,4 @@
-// Developer observability for the OAI proxy — traces each step to the server
-// console. Backend-only; the polled frontend panel was removed to keep things lean.
+// Logs each OAI proxy step to the server console
 export type OaiDebugPhase =
   | "request"
   | "negotiate"

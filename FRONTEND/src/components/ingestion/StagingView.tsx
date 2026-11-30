@@ -33,12 +33,10 @@ const StagingView: React.FC<Props> = ({ config, onIngest, onBack }) => {
     { skip: !source }
   );
 
-  // Detect a dataset-label clash against already-harvested sources (client-side; no extra round-trip).
   const { data: history } = useGetSyncHistoryQuery();
   const conflict = !!history?.result?.some((e) => e.prefix === datasetLabel);
 
-  // While a request is in flight, poll the backoff side-channel so a retry sleep reads as
-  // "retrying…" instead of an indefinite hang.
+  // poll the proxy's retry state so a slow source shows "retrying" instead of hanging
   const { data: backoffData } = useGetBackoffQuery(undefined, { pollingInterval: isFetching ? 1500 : 0, skip: !isFetching });
   const backoff = isFetching ? backoffData?.backoff : null;
   const backoffMsg = backoff
@@ -49,7 +47,7 @@ const StagingView: React.FC<Props> = ({ config, onIngest, onBack }) => {
     if (data) setResult(data);
   }, [data]);
 
-  // Override to a schema the source won't serve → 409: mark it dead, revert to last good.
+  // 409 = the source can't serve that schema, mark it and go back to the last good one
   useEffect(() => {
     const err = error as any;
     if (err?.status === 409 && err.data?.unsupportedPrefix) {
@@ -63,8 +61,7 @@ const StagingView: React.FC<Props> = ({ config, onIngest, onBack }) => {
     if (!result) return;
     const p = new URLSearchParams({ source });
     if (set) p.set('set', set);
-    p.set('prefix', result.selectedPrefix); // pin the inspected schema so ingest skips re-negotiation
-    // Backend-relative: the backend harvests its own /oai proxy (resolved server-side).
+    p.set('prefix', result.selectedPrefix); // pin the inspected schema
     onIngest({ url: `/oai/records?${p.toString()}`, prefix: datasetLabel, limit, color, batchDelay, overwrite: conflict ? overwrite : undefined });
   };
 

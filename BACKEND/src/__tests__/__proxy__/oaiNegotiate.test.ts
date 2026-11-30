@@ -1,10 +1,7 @@
 import { negotiate } from "../../proxy/oai/router";
 import { OaiPage } from "../../proxy/oai/transport";
 
-// negotiate() probes formats richest-first and must fall through a schema that is
-// listed but unusable — served empty (noRecordsMatch, e.g. Ariadne's oai_ead) or not
-// served at all (cannotDisseminateFormat) — down to the oai_dc floor, while still
-// surfacing genuine (network) errors. No network: fetchPage/getFormats are injected.
+// negotiate() must skip listed but unusable schemas down to oai_dc, and still throw real errors
 
 const page = (n: number): OaiPage => ({
   records: Array.from({ length: n }, (_, i) => ({ id: i })),

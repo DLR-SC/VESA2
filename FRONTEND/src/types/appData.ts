@@ -126,7 +126,7 @@ export interface IContainerProps {
 
 export interface ISyncState {
   status: "idle" | "running" | "stopped" | "failed" | "completed";
-  stopping?: boolean; // Stop was requested; the job is winding down
+  stopping?: boolean;
   processed: number;
   total: number;
   current_prefix: string;
@@ -169,7 +169,7 @@ export interface ISyncHistoryEntry {
   prefix: string;
   source_url: string;
   count_success: number;
-  status: ISyncState["status"]; // anything but "completed" means the data is partial
+  status: ISyncState["status"]; // not completed = partial data
   start_time: string;
   end_time: string;
   ui_config: Record<string, any>;
@@ -179,7 +179,7 @@ export interface ISyncHistoryResponse {
   result: ISyncHistoryEntry[];
 }
 
-// Staging inspection — a read-only sample of a source before ingest.
+// Staging, a read-only sample of a source before import
 export interface IExtractedRecord {
   dataset: {
     id: string;

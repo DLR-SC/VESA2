@@ -2,8 +2,7 @@ import axios from "axios";
 import { XMLParser } from "fast-xml-parser";
 import { oaiDebug } from "./debugLog";
 
-// Shared OAI-PMH transport: fetch + retry + parse + token extraction. Consolidated
-// from the hardened (v2) proxies so every source reuses one code path.
+// Fetch, retry and parse for every OAI-PMH source and proxy
 
 const HEADERS = { "User-Agent": "VESA-Harvester-Bot" };
 const TIMEOUT_MS = 45_000;
@@ -12,11 +11,8 @@ const RETRY_DELAYS_MS = [8_000, 20_000]; // two retries before giving up
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "",
-  // A 50-100 record page (e.g. arXiv abstracts) blows past the default 1000 entity
-  // expansions on legit `&amp;`/`&lt;`. Raise the volume caps; keep the depth/count
-  // guards (the real billion-laughs vector — OAI feeds don't define custom entities).
+  // A big page has more than the default 1000 &amp; style entities, so raise the caps
   processEntities: { enabled: true, maxTotalExpansions: 2_000_000, maxExpandedLength: 50_000_000 },
-  // No isArray forcing: parseOaiPage and extract() both normalise single-vs-array themselves.
 });
 
 export interface OaiPage {
@@ -24,10 +20,7 @@ export interface OaiPage {
   nextToken: string | null;
 }
 
-// Current backoff, exposed so the UI can show "retrying…" instead of looking hung during the
-// 8s/20s sleeps. ponytail: single global — fetches in a request run sequentially so it's
-// accurate there; under truly concurrent harvests it only reflects the latest. retryAt is an
-// epoch ms so the client can count down.
+// Current retry, polled by the UI to show "retrying in Xs". One global, so with two harvests at once it shows the latest
 export interface BackoffStatus {
   attempt: number;
   total: number;
@@ -37,7 +30,7 @@ export interface BackoffStatus {
 let backoff: BackoffStatus | null = null;
 export const getBackoff = (): BackoffStatus | null => backoff;
 
-async function fetchWithBackoff(url: string): Promise<string> {
+export async function fetchWithBackoff(url: string): Promise<string> {
   let lastError: any;
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
     try {
@@ -57,13 +50,11 @@ async function fetchWithBackoff(url: string): Promise<string> {
       await new Promise((r) => setTimeout(r, waitMs));
     }
   }
-  backoff = null; // gave up — stop showing the indicator
+  backoff = null;
   throw lastError;
 }
 
-// Pure: parse one ListRecords XML page. OAI-PMH returns errors as XML inside HTTP
-// 200, so surface them as thrown errors. Split out from the fetch so it's testable
-// without a network call.
+// OAI-PMH sends errors as XML inside a 200, so throw them here
 export function parseOaiPage(xml: string): OaiPage {
   const oai = parser.parse(xml)["OAI-PMH"];
 
@@ -94,8 +85,6 @@ export async function fetchOaiPage(oaiUrl: string): Promise<OaiPage> {
   return parseOaiPage(await fetchWithBackoff(oaiUrl));
 }
 
-// Discover the metadataPrefixes a source serves (needed to find bespoke rich schemas
-// by name — you can't probe a prefix you can't guess).
 export async function listFormats(source: string): Promise<string[]> {
   const url = `${source}${source.includes("?") ? "&" : "?"}verb=ListMetadataFormats`;
   const oai = parser.parse(await fetchWithBackoff(url))["OAI-PMH"];
@@ -109,8 +98,7 @@ export async function listFormats(source: string): Promise<string[]> {
 
 const text = (x: any): string => (typeof x === "string" ? x : x?.["#text"] ?? "");
 
-// First page selects the schema via metadataPrefix (+ optional set); follow-up
-// pages carry only the resumptionToken, which already encodes prefix/set.
+// Follow-up pages only send the resumptionToken, it already holds prefix and set
 export function buildOaiUrl(
   source: string,
   prefix: string,

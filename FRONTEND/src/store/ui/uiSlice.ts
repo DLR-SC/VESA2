@@ -37,13 +37,12 @@ const UISlice = createSlice({
     resetLayout(state) {
       state.gridLayout = chartsDefaultLayout;
     },
-    // Show/hide a loaded source in the visualization. Non-destructive — data stays in the DB.
+    // Show or hide a source in the charts, the data stays in the DB
     toggleSourceConnection(state, action: PayloadAction<string>) {
       const prefix = action.payload;
       state.disconnectedSources = state.disconnectedSources.includes(prefix)
         ? state.disconnectedSources.filter((p) => p !== prefix)
         : [...state.disconnectedSources, prefix];
-      // ponytail: localStorage write in reducer; swap for a store.subscribe persister if SSR is ever needed
       localStorage.setItem(DISCONNECTED_KEY, JSON.stringify(state.disconnectedSources));
     },
   },

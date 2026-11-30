@@ -36,8 +36,7 @@ interface FetchFilteredDataOpts {
   skipAuthorData?: boolean;
 }
 
-// Intersects all active filter dimensions from the filterStack.
-// Returns null when the stack is empty (caller should repopulate from cache instead).
+// Ids matching every active filter, null when there is no filter
 function resolveActiveIds(state: RootState): IDatasetID[] | null {
   const { filterStack } = state.dataset;
   if (filterStack.length === 0) return null;
@@ -57,8 +56,7 @@ async function repopulateFromCache(api: ListenerApi): Promise<void> {
     state.ui.disconnectedSources
   );
 
-  // Compute the slow part before any dispatch, then bail if a newer run superseded us —
-  // otherwise this stale run's dispatches clobber the fresher filtered view (review finding).
+  // slow part first, then stop if a newer run started meanwhile
   const timeData = dsCache.data?.result ? await computeTimeDataAsync(datasets) : null;
   if (api.signal.aborted) return;
 
@@ -88,7 +86,7 @@ async function fetchFilteredData(
         .unwrap(),
     ]);
 
-    if (api.signal.aborted) return; // superseded by a newer run — don't clobber its result
+    if (api.signal.aborted) return; // a newer run took over
 
     const disconnected = api.getState().ui.disconnectedSources;
     const { datasets, keywords } = applySourceFilter(
@@ -262,10 +260,8 @@ function registerUndoFilterListener(): void {
   });
 }
 
-// Owns base-view population: fires when the initial queries land (so the persisted
-// disconnect filter applies on first paint) and when a source is toggled.
-// ponytail: repopulates once per initial query on cold load — 3 worker time-computes
-// over identical data; debounce only if it shows up in a profile.
+// Builds the base view when each initial query lands and when a source is toggled.
+// On a cold load that is 3 runs over the same data, debounce it if it ever feels slow
 function registerBaseDataListener(): void {
   startAppListening({
     matcher: isAnyOf(
@@ -275,16 +271,14 @@ function registerBaseDataListener(): void {
       toggleSourceConnection
     ),
     effect: async (action, api) => {
-      // Supersede any earlier base run still in flight, so its post-await dispatches
-      // (which see api.signal.aborted) bail instead of clobbering this fresher run.
+      // an older run still in flight stops before it can overwrite this one
       api.cancelActiveListeners();
       const state = api.getState();
       const ids = resolveActiveIds(state);
       if (ids === null) {
-        // No active filter — rebuild the base view (filtered) from cache.
         await repopulateFromCache(api);
       } else if (toggleSourceConnection.match(action)) {
-        // A drill-down is active and the user toggled a source — re-run it through the filter.
+        // a filter is active and a source was toggled, run the filter again
         const hasGeo = state.dataset.filterStack.some((e) => e.type === "geo");
         await fetchFilteredData(api, ids, { skipGeoData: hasGeo });
       }
